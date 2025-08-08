@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Neon Snake</title>
+<style>
+    :root {
+      --bg-hue: 190;
+      --bg-sat: 50%;
+      --bg-light-1: 10%;
+      --bg-light-2: 18%;
+      --neon: #00e5ff;
+      --neon-2: #00ff9c;
+      --text: #e6f7ff;
+      --panel: rgba(0, 0, 0, 0.35);
+      --shadow: rgba(0, 0, 0, 0.35);
+    }
+
+    html, body {
+      height: 100%;
+    }
+  body {
+    margin: 0;
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: linear-gradient(135deg, hsl(var(--bg-hue), var(--bg-sat), var(--bg-light-1)), hsl(calc(var(--bg-hue) + 20), var(--bg-sat), var(--bg-light-2)));
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+    height: 100vh;
+      display: grid;
+      place-items: center;
+    }
+
+    canvas#game {
+      display: block;
+      background: radial-gradient(1200px 1200px at 50% 50%, rgba(255,255,255,0.06), rgba(0,0,0,0.45)), rgba(0,0,0,0.25);
+      border-radius: 16px;
+      box-shadow:
+        0 10px 30px var(--shadow),
+        0 0 0 2px rgba(255,255,255,0.03),
+        0 0 40px rgba(0, 229, 255, 0.25),
+        inset 0 0 60px rgba(0,0,0,0.35);
+      touch-action: none;
+    }
+
+    /* HUD */
+    .hud {
+    position: absolute;
+      top: env(safe-area-inset-top, 12px);
+      left: 50%;
+      transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+      gap: 18px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: var(--panel);
+      -webkit-backdrop-filter: blur(8px) saturate(120%);
+      backdrop-filter: blur(8px) saturate(120%);
+      box-shadow: 0 10px 25px var(--shadow);
+      font-weight: 600;
+    }
+    .hud .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--neon); box-shadow: 0 0 12px var(--neon); display: inline-block; }
+    .hud .sep { opacity: 0.35; }
+
+    /* Overlays */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: radial-gradient(800px 600px at 50% 40%, rgba(0,0,0,0.35), transparent);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .25s ease;
+    }
+    .overlay.visible { pointer-events: auto; opacity: 1; }
+    .panel {
+      max-width: 720px;
+      width: min(92vw, 720px);
+      background: linear-gradient(180deg, rgba(0,0,0,0.45), rgba(0,0,0,0.35));
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 16px;
+      box-shadow: 0 20px 60px var(--shadow), 0 0 60px rgba(0, 229, 255, 0.15);
+      padding: 20px 22px;
+      text-align: center;
+      -webkit-backdrop-filter: blur(8px) saturate(140%);
+      backdrop-filter: blur(8px) saturate(140%);
+    }
+    h1.title {
+      margin: 8px 0 12px 0;
+      letter-spacing: 0.5px;
+      font-size: clamp(24px, 4vw, 36px);
+      text-shadow: 0 0 24px rgba(0, 229, 255, 0.6), 0 0 12px rgba(0,255,156,0.35);
+    }
+    p.muted { opacity: .8; margin: 6px 0; }
+    .kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: rgba(255,255,255,0.06); padding: 2px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08); }
+    .btn-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+    .btn {
+      padding: 10px 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.25));
+      color: var(--text);
+    cursor: pointer;
+      box-shadow: 0 10px 20px var(--shadow), 0 0 24px rgba(0,229,255,.25);
+      transition: transform .08s ease, box-shadow .2s ease, background .2s ease;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .btn:hover { transform: translateY(-1px); box-shadow: 0 18px 28px var(--shadow), 0 0 40px rgba(0,229,255,.3); }
+    .btn:active { transform: translateY(0); }
+
+    /* Mobile controls */
+    .mobile-controls {
+      position: fixed;
+      bottom: max(env(safe-area-inset-bottom), 16px);
+      left: 50%;
+      transform: translateX(-50%);
+      display: grid;
+      grid-template-columns: 64px 64px 64px;
+      grid-template-rows: 64px 64px 64px;
+      gap: 12px;
+      align-items: center;
+      justify-items: center;
+      pointer-events: none;
+      width: 210px;
+    }
+    .mobile-controls.hidden { display: none; }
+    .mc-btn {
+      pointer-events: auto;
+      width: 64px; height: 64px;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: linear-gradient(180deg, rgba(0,0,0,0.45), rgba(0,0,0,0.25));
+      color: var(--text);
+      display: grid; place-items: center;
+      box-shadow: 0 10px 20px var(--shadow), 0 0 30px rgba(0,229,255,.25);
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .mc-btn:active { background: rgba(255,255,255,0.06); }
+    .mc-up { grid-column: 2; grid-row: 1; }
+    .mc-left { grid-column: 1; grid-row: 2; }
+    .mc-right { grid-column: 3; grid-row: 2; }
+    .mc-down { grid-column: 2; grid-row: 3; }
+
+    @media (pointer: coarse) {
+      .mobile-controls { display: grid; }
+    }
+
+    /* Helper */
+    .howto { text-align: left; margin-top: 14px; }
+    @media (pointer: fine) {
+      .mobile-controls { display: none; }
+  }
+</style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game"></canvas>
+
+    <div class="hud" id="hud">
+      <span class="dot"></span>
+      <span id="hudScore">Score: 0</span>
+      <span class="sep">|</span>
+      <span id="hudLevel">Level: 1</span>
+      <span class="sep">|</span>
+      <span id="hudSpeed">Speed: 0</span>
+    </div>
+
+    <div class="overlay visible" id="menuOverlay">
+      <div class="panel">
+        <h1 class="title">Neon Snake</h1>
+        <p class="muted">Grid-precise logic, silky-smooth turns with interpolation, neon glow, particles, and mobile controls.</p>
+        <div class="btn-row">
+          <button class="btn" id="btnStart">Start (Enter)</button>
+          <button class="btn" id="btnHighScore">High Score (H)</button>
+        </div>
+        <div style="text-align:left; margin-top:14px;">
+          <p><strong>How to play</strong></p>
+          <ul>
+            <li>Eat food to grow. Every 5 foods = level up, faster snake.</li>
+            <li>Don't hit walls or yourself.</li>
+          </ul>
+          <p><strong>Keyboard</strong>: <span class="kbd">WASD</span> / <span class="kbd">Arrow Keys</span> to move, <span class="kbd">P</span> to pause, <span class="kbd">R</span> to restart.</p>
+          <p><strong>Touch</strong>: swipe or use on-screen arrows.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="pauseOverlay">
+      <div class="panel">
+        <h1 class="title">Paused</h1>
+        <p class="muted">Press <span class="kbd">P</span> or <span class="kbd">Space</span> to resume.</p>
+      </div>
+    </div>
+
+    <div class="overlay" id="gameOverOverlay">
+      <div class="panel">
+        <h1 class="title">Game Over</h1>
+        <p id="finalStats" class="muted">Score: 0 · Level: 1</p>
+        <p id="bestStats" class="muted">Best: 0</p>
+        <div class="btn-row">
+          <button class="btn" id="btnRestart">Restart (R)</button>
+          <button class="btn" id="btnBackToMenu">Menu (Esc)</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="highScoreOverlay">
+      <div class="panel">
+        <h1 class="title">High Score</h1>
+        <p id="hsText" class="muted">0</p>
+        <div class="btn-row">
+          <button class="btn" id="btnCloseHS">Back</button>
+          <button class="btn" id="btnResetHS">Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="mobile-controls" id="mobileControls">
+      <div class="mc-btn mc-up" data-dir="UP">⬆</div>
+      <div class="mc-btn mc-left" data-dir="LEFT">⬅</div>
+      <div class="mc-btn mc-right" data-dir="RIGHT">➡</div>
+      <div class="mc-btn mc-down" data-dir="DOWN">⬇</div>
+  </div>
+</div>
+
+<script>
+    // =========================
+    // Configurable Settings
+    // =========================
+    const CONFIG = {
+      GRID_COLS: 24,
+      GRID_ROWS: 24,
+      LEVEL_FOOD_THRESHOLD: 5,
+      INITIAL_SPEED_CELLS_PER_SEC: 7, // initial snake speed
+      SPEED_INCREMENT_PER_LEVEL: 1.2, // additive in cells/s per level
+      MIN_TICK_MS: 55, // clamp for extremely high levels
+      PARTICLES_PER_FOOD: 18,
+      PARTICLE_LIFETIME: 0.7, // seconds
+      BASE_GLOW: 16
+    };
+
+    // =========================
+    // Utilities
+    // =========================
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeSmooth = (t) => t * t * (3 - 2 * t);
+    const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+    const dirVec = (d) => ({ UP: [0, -1], DOWN: [0, 1], LEFT: [-1, 0], RIGHT: [1, 0] })[d];
+    const isOpposite = (a, b) => {
+      if (!a || !b) return false;
+      return (a === 'UP' && b === 'DOWN') || (a === 'DOWN' && b === 'UP') || (a === 'LEFT' && b === 'RIGHT') || (a === 'RIGHT' && b === 'LEFT');
+    };
+
+    // =========================
+    // DOM elements
+    // =========================
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const hudScore = document.getElementById('hudScore');
+    const hudLevel = document.getElementById('hudLevel');
+    const hudSpeed = document.getElementById('hudSpeed');
+
+    const menuOverlay = document.getElementById('menuOverlay');
+    const pauseOverlay = document.getElementById('pauseOverlay');
+    const gameOverOverlay = document.getElementById('gameOverOverlay');
+    const highScoreOverlay = document.getElementById('highScoreOverlay');
+    const finalStats = document.getElementById('finalStats');
+    const bestStats = document.getElementById('bestStats');
+    const hsText = document.getElementById('hsText');
+
+    const btnStart = document.getElementById('btnStart');
+    const btnHighScore = document.getElementById('btnHighScore');
+    const btnRestart = document.getElementById('btnRestart');
+    const btnBackToMenu = document.getElementById('btnBackToMenu');
+    const btnCloseHS = document.getElementById('btnCloseHS');
+    const btnResetHS = document.getElementById('btnResetHS');
+
+    const mobileControls = document.getElementById('mobileControls');
+
+    // =========================
+    // Game State
+    // =========================
+    const STATE = { MENU: 'MENU', PLAYING: 'PLAYING', PAUSED: 'PAUSED', GAME_OVER: 'GAME_OVER', HIGH_SCORE: 'HIGH_SCORE' };
+    let state = STATE.MENU;
+
+    let gridCols = CONFIG.GRID_COLS;
+    let gridRows = CONFIG.GRID_ROWS;
+
+    let snake = [];
+    let prevSnake = [];
+    let direction = 'RIGHT';
+    let inputQueue = [];
+    let food = { x: 10, y: 10 };
+
+let score = 0;
+let level = 1;
+    let speedCellsPerSec = CONFIG.INITIAL_SPEED_CELLS_PER_SEC;
+    let tickMs = Math.max(1000 / speedCellsPerSec, CONFIG.MIN_TICK_MS);
+
+    let accumulatorMs = 0;
+    let lastFrameTime = 0;
+
+    let particles = [];
+
+    const HS_KEY = 'neon-snake.highscore.v1';
+    const loadHighScore = () => Number(localStorage.getItem(HS_KEY) || 0);
+    const saveHighScore = (val) => localStorage.setItem(HS_KEY, String(val));
+
+    // =========================
+    // Resize & DPR handling
+    // =========================
+    function resizeCanvas() {
+      const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+      const isCoarse = window.matchMedia('(pointer: coarse)').matches;
+      const controlsHeight = isCoarse ? 210 : 0; // approximate space for on-screen controls
+      const sizeCss = Math.min(window.innerWidth, window.innerHeight - controlsHeight - 24);
+
+      canvas.style.width = sizeCss + 'px';
+      canvas.style.height = sizeCss + 'px';
+      canvas.width = Math.floor(sizeCss * dpr);
+      canvas.height = Math.floor(sizeCss * dpr);
+
+      // Use grid units; scale context so 1 unit = one cell
+      const scaleX = canvas.width / gridCols;
+      const scaleY = canvas.height / gridRows;
+      const scale = Math.min(scaleX, scaleY);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    // =========================
+    // Snake helpers
+    // =========================
+    function initSnake() {
+      const cx = Math.floor(gridCols / 3);
+      const cy = Math.floor(gridRows / 2);
+      snake = [ { x: cx + 2, y: cy }, { x: cx + 1, y: cy }, { x: cx, y: cy } ];
+      prevSnake = JSON.parse(JSON.stringify(snake));
+      direction = 'RIGHT';
+      inputQueue = [];
+    }
+
+    function queueDirection(dir) {
+      if (!dir) return;
+      const last = inputQueue.length ? inputQueue[inputQueue.length - 1] : direction;
+      if (!isOpposite(last, dir) && last !== dir) {
+        inputQueue.push(dir);
+      }
+    }
+
+    function setNextDirectionForTick() {
+      while (inputQueue.length) {
+        const cand = inputQueue.shift();
+        if (!isOpposite(direction, cand) && cand !== direction) {
+          direction = cand;
+          break;
+        }
+      }
+    }
+
+    function occupies(x, y) {
+      return snake.some(s => s.x === x && s.y === y);
+    }
+
+    function spawnFood() {
+      let x, y;
+      do {
+        x = randInt(0, gridCols - 1);
+        y = randInt(0, gridRows - 1);
+      } while (occupies(x, y));
+      food = { x, y };
+    }
+
+    function levelUpIfNeeded() {
+      if (score > 0 && score % CONFIG.LEVEL_FOOD_THRESHOLD === 0) {
+        level += 1;
+        speedCellsPerSec += CONFIG.SPEED_INCREMENT_PER_LEVEL;
+        const targetTick = 1000 / speedCellsPerSec;
+        tickMs = Math.max(CONFIG.MIN_TICK_MS, targetTick);
+        // Slightly shift background hue with level
+        const newHue = 180 + (level % 12) * 8;
+        document.documentElement.style.setProperty('--bg-hue', String(newHue));
+      }
+    }
+
+    function addEatParticles(cell) {
+      const count = CONFIG.PARTICLES_PER_FOOD + Math.floor(level * 0.5);
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1 + Math.random() * 3;
+        particles.push({
+          x: cell.x + 0.5,
+          y: cell.y + 0.5,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: CONFIG.PARTICLE_LIFETIME,
+          maxLife: CONFIG.PARTICLE_LIFETIME,
+          hue: 165 + Math.random() * 40
+        });
+      }
+    }
+
+    function updateParticles(dt) {
+      for (const p of particles) {
+        p.life -= dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.98;
+        p.vy *= 0.98;
+      }
+      particles = particles.filter(p => p.life > 0);
+    }
+
+    // =========================
+    // Game Loop
+    // =========================
+    function hardReset() {
+      score = 0;
+      level = 1;
+      speedCellsPerSec = CONFIG.INITIAL_SPEED_CELLS_PER_SEC;
+      tickMs = Math.max(1000 / speedCellsPerSec, CONFIG.MIN_TICK_MS);
+      accumulatorMs = 0;
+      particles = [];
+      document.documentElement.style.setProperty('--bg-hue', '190');
+      initSnake();
+      spawnFood();
+      updateHud();
+    }
+
+    function setState(next) {
+      state = next;
+      menuOverlay.classList.toggle('visible', state === STATE.MENU);
+      pauseOverlay.classList.toggle('visible', state === STATE.PAUSED);
+      gameOverOverlay.classList.toggle('visible', state === STATE.GAME_OVER);
+      highScoreOverlay.classList.toggle('visible', state === STATE.HIGH_SCORE);
+    }
+
+    function startGame() {
+      hardReset();
+      setState(STATE.PLAYING);
+    }
+
+    function endGame() {
+      const best = Math.max(score, loadHighScore());
+      if (best > loadHighScore()) saveHighScore(best);
+      finalStats.textContent = `Score: ${score} · Level: ${level}`;
+      bestStats.textContent = `Best: ${best}`;
+      setState(STATE.GAME_OVER);
+    }
+
+    function restartGame() { startGame(); }
+
+    function updateTick() {
+      // Called when accumulator passes tickMs threshold
+      prevSnake = JSON.parse(JSON.stringify(snake));
+      setNextDirectionForTick();
+      const [dx, dy] = dirVec(direction);
+      const head = snake[0];
+      const newHead = { x: head.x + dx, y: head.y + dy };
+
+      // Wall collision
+      if (newHead.x < 0 || newHead.y < 0 || newHead.x >= gridCols || newHead.y >= gridRows) {
+        endGame();
+        return;
+      }
+
+      // Will we grow this tick?
+      const willGrow = (newHead.x === food.x && newHead.y === food.y);
+
+      // Self collision: if not growing, the tail moves away, so ignore checking against current tail index
+      const lastIndexToCheck = willGrow ? snake.length - 1 : snake.length - 2;
+      for (let i = 0; i <= lastIndexToCheck; i++) {
+        if (snake[i].x === newHead.x && snake[i].y === newHead.y) {
+          endGame();
+          return;
+        }
+      }
+
+      // Move
+      snake.unshift(newHead);
+      if (willGrow) {
+        score += 1;
+        levelUpIfNeeded();
+        addEatParticles(food);
+        spawnFood();
+      } else {
+        snake.pop();
+      }
+
+      updateHud();
+    }
+
+    function updateHud() {
+      hudScore.textContent = `Score: ${score}`;
+      hudLevel.textContent = `Level: ${level}`;
+      const cellsPerSec = (1000 / tickMs).toFixed(1);
+      hudSpeed.textContent = `Speed: ${cellsPerSec}c/s`;
+    }
+
+    function render(alpha) {
+      // alpha is [0..1] fraction since last logic tick; apply easing
+      const t = easeSmooth(clamp(alpha, 0, 1));
+
+      // Clear background (in grid units)
+      ctx.clearRect(0, 0, gridCols, gridRows);
+
+      // Subtle grid
+      ctx.save();
+      ctx.globalAlpha = 0.06;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 0.02;
+      for (let x = 0; x <= gridCols; x++) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, gridRows);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= gridRows; y++) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(gridCols, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Food glow
+      ctx.save();
+      ctx.shadowBlur = CONFIG.BASE_GLOW + level * 1.2;
+      ctx.shadowColor = 'hsl(12, 100%, 60%)';
+      ctx.fillStyle = 'hsl(12, 100%, 60%)';
+      const fx = food.x + 0.5;
+      const fy = food.y + 0.5;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Particles
+      ctx.save();
+      for (const p of particles) {
+        const lifeT = clamp(p.life / p.maxLife, 0, 1);
+        ctx.globalAlpha = lifeT;
+        ctx.shadowBlur = 10 + (1 - lifeT) * 30;
+        const col = `hsl(${p.hue}, 100%, ${50 + (1 - lifeT) * 20}%)`;
+        ctx.shadowColor = col;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 0.08 + (1 - lifeT) * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Snake rendering with interpolation
+      ctx.save();
+      for (let i = snake.length - 1; i >= 0; i--) {
+        const curr = snake[i];
+        const prev = prevSnake[i] || curr;
+        const ix = lerp(prev.x, curr.x, t);
+        const iy = lerp(prev.y, curr.y, t);
+
+        const isHead = i === 0;
+        const colorHead = 'hsl(180, 100%, 60%)';
+        const colorBody = 'hsl(145, 100%, 45%)';
+        const col = isHead ? colorHead : colorBody;
+        ctx.shadowBlur = CONFIG.BASE_GLOW + (isHead ? 6 : 0) + level * 0.8;
+        ctx.shadowColor = col;
+        ctx.fillStyle = col;
+
+        // Rounded cell
+        const r = 0.25;
+        const x = ix + 0.1;
+        const y = iy + 0.1;
+        const w = 0.8;
+        const h = 0.8;
+        roundRect(ctx, x, y, w, h, r);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Foreground vignette
+      ctx.save();
+      const grd = ctx.createRadialGradient(gridCols/2, gridRows/2, Math.min(gridCols, gridRows)*0.2, gridCols/2, gridRows/2, Math.max(gridCols, gridRows)*0.7);
+      grd.addColorStop(0, 'rgba(0,0,0,0)');
+      grd.addColorStop(1, 'rgba(0,0,0,0.25)');
+      ctx.fillStyle = grd;
+      ctx.fillRect(0,0,gridCols,gridRows);
+      ctx.restore();
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      const rr = Math.min(r, w/2, h/2);
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    }
+
+    function gameLoop(ts) {
+      if (!lastFrameTime) lastFrameTime = ts;
+      const dt = ts - lastFrameTime;
+      lastFrameTime = ts;
+
+      if (state === STATE.PLAYING) {
+        accumulatorMs += dt;
+        // Update particles with frame dt (convert ms to sec)
+        updateParticles(dt / 1000);
+        while (accumulatorMs >= tickMs) {
+          accumulatorMs -= tickMs;
+          updateTick();
+          if (state !== STATE.PLAYING) break; // game might end
+        }
+      }
+
+      const alpha = (state === STATE.PLAYING) ? accumulatorMs / tickMs : 1;
+      render(alpha);
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // =========================
+    // Input
+    // =========================
+    function handleKeydown(e) {
+      const key = e.key.toLowerCase();
+      if (["arrowup","arrowdown","arrowleft","arrowright"," ","w","a","s","d"].includes(key)) {
+        e.preventDefault();
+      }
+      if (key === 'p' || key === ' ') {
+        if (state === STATE.PLAYING) setState(STATE.PAUSED);
+        else if (state === STATE.PAUSED) setState(STATE.PLAYING);
+        return;
+      }
+      if (key === 'enter') {
+        if (state === STATE.MENU) startGame();
+        return;
+      }
+      if (key === 'r') {
+        if (state === STATE.GAME_OVER) restartGame();
+        return;
+      }
+      if (key === 'h') {
+        if (state === STATE.HIGH_SCORE) setState(STATE.MENU);
+        else if (state !== STATE.PLAYING) {
+          hsText.textContent = String(loadHighScore());
+          setState(STATE.HIGH_SCORE);
+        }
+        return;
+      }
+      if (key === 'escape') {
+        if (state === STATE.GAME_OVER || state === STATE.HIGH_SCORE || state === STATE.PAUSED) setState(STATE.MENU);
+        return;
+      }
+
+      let dir = null;
+      if (key === 'arrowup' || key === 'w') dir = 'UP';
+      if (key === 'arrowdown' || key === 's') dir = 'DOWN';
+      if (key === 'arrowleft' || key === 'a') dir = 'LEFT';
+      if (key === 'arrowright' || key === 'd') dir = 'RIGHT';
+      if (dir) queueDirection(dir);
+    }
+
+    document.addEventListener('keydown', handleKeydown, { passive: false });
+
+    // Mobile buttons
+    mobileControls.addEventListener('pointerdown', (e) => {
+      const btn = e.target.closest('[data-dir]');
+      if (!btn) return;
+      queueDirection(btn.getAttribute('data-dir'));
+    });
+
+    // Swipe gestures
+    let touchStart = null;
+    canvas.addEventListener('touchstart', (e) => {
+      if (!e.touches[0]) return;
+      touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    }, { passive: true });
+    canvas.addEventListener('touchend', (e) => {
+      if (!touchStart) return;
+      const t = e.changedTouches[0];
+      if (!t) return;
+      const dx = t.clientX - touchStart.x;
+      const dy = t.clientY - touchStart.y;
+      const adx = Math.abs(dx), ady = Math.abs(dy);
+      const threshold = 24; // px
+      if (adx < threshold && ady < threshold) { touchStart = null; return; }
+      if (adx > ady) queueDirection(dx > 0 ? 'RIGHT' : 'LEFT');
+      else queueDirection(dy > 0 ? 'DOWN' : 'UP');
+      touchStart = null;
+    }, { passive: true });
+
+    // Buttons
+    btnStart.addEventListener('click', startGame);
+    btnHighScore.addEventListener('click', () => { hsText.textContent = String(loadHighScore()); setState(STATE.HIGH_SCORE); });
+    btnRestart.addEventListener('click', restartGame);
+    btnBackToMenu.addEventListener('click', () => setState(STATE.MENU));
+    btnCloseHS.addEventListener('click', () => setState(STATE.MENU));
+    btnResetHS.addEventListener('click', () => { localStorage.removeItem(HS_KEY); hsText.textContent = '0'; });
+
+    // =========================
+    // Boot
+    // =========================
+    resizeCanvas();
+    hardReset();
+    setState(STATE.MENU);
+    requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
